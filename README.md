@@ -1,4 +1,10 @@
+![seal-fu：最终物语规则扩展](https://raw.githubusercontent.com/MintCider/seal-fu/master/assets/banner.jpg)
+
 # 最终物语规则插件
+
+[![Build](https://github.com/MintCider/seal-fu/actions/workflows/build-and-release.yml/badge.svg)](https://github.com/MintCider/seal-fu/actions/workflows/build-and-release.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/MintCider/seal-fu)](https://github.com/MintCider/seal-fu/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 > [!WARNING]  
 > `v1.0.0` 依据官方中文版规则书更新了部分术语翻译（感知→洞察、状态效果→异常状态、先攻修改值→先攻修正值），导致人物卡的数据存储格式改变。从旧版本升级而来的话，会出现数据不匹配。可以通过 `.st clr` 清空旧人物卡属性，参考最新术语翻译，重新创建人物卡。
@@ -13,6 +19,12 @@
 > 本插件中的术语翻译已基于官方中文版规则书（2026.02.06 版）进行更新。
 
 ## 安装
+
+### SealRepo（推荐）
+
+在海豹核心的插件商店中搜索“最终物语”或 `seal-fu` 并安装。
+
+### 手动安装
 
 在本项目 Release 页面中，直接下载最新编译的 JS 文件，或 [点击这里](https://github.com/MintCider/seal-fu/releases/latest/download/seal-fu.js) 下载。随后上传到海豹核心，即可通过 `.set fu` 切换到最终物语规则。
 
@@ -77,7 +89,7 @@
 >
 > 当物防、魔防与属性骰联动时，必须使用 `.st [物防/魔防（别名）]='<属性（别名）>[+-]<数字>'` 的格式。其中引号可以为英文单引号（`'`）或双引号（`"`），以保证海豹核心正确将其存储为字符串。对应防御部分和 `<属性>` 部分可以使用对应属性的任意属性别名。
 >
-> 需要注意的是，如果直接使用形如 `.st pd=dex+1` 的命令，海报核心会直接将其解析为数值，导致插件不能正确跟踪。因此务必使用引号将其包裹。
+> 需要注意的是，如果直接使用形如 `.st pd=dex+1` 的命令，海豹核心会直接将其解析为数值，导致插件不能正确跟踪。因此务必使用引号将其包裹。
 
 ### `.sn` 自动群名片
 
@@ -296,3 +308,28 @@ HR：9
 ```
 
 随后，**保存配置项**，并**重载插件**，即可在使用 `.st`、`.rc`、`.ds` 指令时，使用「灵巧」替代「敏捷」。
+
+## 开发与构建
+
+项目使用 Node.js 24、pnpm 11 和 TypeScript。首次检出后安装锁定依赖：
+
+```bash
+pnpm install --frozen-lockfile
+```
+
+常用命令：
+
+```bash
+pnpm run typecheck     # 只进行 TypeScript 类型检查
+pnpm run build:dev     # 生成带 source map 的开发产物
+pnpm run check         # 类型检查并生成正式 JS
+pnpm run package:check # 完整校验 SealRepo 包
+```
+
+正式 JS 输出到 `dist/seal-fu.js`。版本号只在 `package.json` 中维护，构建时会自动写入插件和 SealRepo 元数据。
+
+## 作者与许可
+
+作者：[Mint Cider](https://github.com/MintCider)
+
+本项目使用 [MIT License](LICENSE) 开源。
