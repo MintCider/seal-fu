@@ -1,0 +1,38 @@
+format_version = "1.0.0"
+
+[package]
+id = "MintCider/seal-fu"
+name = "最终物语规则扩展"
+version = "0.0.0"
+authors = ["Mint Cider"]
+license = "MIT"
+description = "为海豹核心实现「最终物语（Fabula Ultima）」规则支持"
+homepage = "https://github.com/MintCider/seal-fu"
+repository = "https://github.com/MintCider/seal-fu"
+keywords = ["跑团", "规则", "最终物语", "Fabula Ultima", "FU"]
+
+[package.seal]
+min_version = "1.2.0-0"
+
+[dependencies]
+
+[permissions]
+network = false
+file_read = []
+file_write = []
+
+[contents]
+scripts = ["scripts/seal-fu.js"]
+decks = []
+reply = []
+helpdoc = []
+templates = []
+
+[store]
+readme = "README.md"
+icon = "assets/icon.webp"
+banner = "assets/banner.jpg"
+screenshots = []
+category = "ruleset"
+
+[config]

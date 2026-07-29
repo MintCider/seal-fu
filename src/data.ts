@@ -60,8 +60,8 @@ export const ruleTemplate = {
   "name": "fu",
   "fullName": "最终物语",
   "authors": ["Mint Cider"],
-  "version": "1.0.0",
-  "updatedTime": "2026.02.10",
+  "version": __PLUGIN_VERSION__,
+  "updatedTime": __PLUGIN_UPDATED_TIME__,
   "templateVer": "1.0",
 
   // .set 相关内容，使用.set fish开启，切6面骰，并提示enableTip中的内容
