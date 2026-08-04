@@ -392,7 +392,7 @@ declare namespace seal {
      * @param defaultValue 配置项值
      * @param desc 描述
      */
-    registerStringConfig(ext: ExtInfo,key: string,defaultValue: string,desc?: string,group?: string): unknown;
+    registerStringConfig(ext: ExtInfo,key: string,defaultValue: string,desc?: string): unknown;
     /**
      * 注册一个整型的配置项
      * @param ext 扩展对象

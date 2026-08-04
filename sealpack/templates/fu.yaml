@@ -53,17 +53,17 @@ alias:
   当前力量: [当前MIG, CurrentMIG, CurrentMight]
   当前意志: [当前WLP, CurrentWLP, CurrentWillpower]
 
-  当前生命值: [生命值, HP, HitPoint, HitPoints]
-  最大生命值: [生命值上限, HPMax, MaxHP, MaximumHitPoints]
-  当前精神值: [精神值, MP, MindPoint, MindPoints]
-  最大精神值: [精神值上限, MPMax, MaxMP, MaximumMindPoints]
-  当前物资点: [物资点, IP, InventoryPoint, InventoryPoints]
-  最大物资点: [物资点上限, IPMax, MaxIP, MaximumInventoryPoints]
-  物语点: [FP, FabulaPoint, FabulaPoints]
+  生命值: [HP, HitPoint, HitPoints, 'hit point', 'hit points']
+  生命值上限: [HPMax, MaxHP, MaximumHitPoints, 'maximum hit points']
+  精神值: [MP, MindPoint, MindPoints, MentalPoint, MentalPoints, 'mind point', 'mind points', 'mental point', 'mental points']
+  精神值上限: [MPMax, MaxMP, MaximumMindPoints, MaximumMentalPoints, 'maximum mind points', 'maximum mental points']
+  物资点: [IP, InventoryPoint, InventoryPoints, 'inventory point', 'inventory points']
+  物资点上限: [IPMax, MaxIP, MaximumInventoryPoints, 'maximum inventory points']
+  物语点: [FP, FabulaPoint, FabulaPoints, 'fabula point', 'fabula points']
   金币: [Z, Zenit]
-  先攻修正值: [IM, InitiativeModifier, 先攻修正]
-  物防: [PD, DF, PhysicalDefense, Defense, 物理防御]
-  魔防: [MD, MagicDefense, MagicalDefense, 魔法防御]
+  先攻修正值: [IM, InitiativeModifier, 'initiative modifier', 先攻, 先攻修正]
+  物防: [PD, DF, PhysicalDefense, 'physical defense', Defense, 物理防御]
+  魔防: [MD, MagicDefense, MagicalDefense, 'magic defense', 'magical defense', 魔法防御]
 
   迟缓: [Slow]
   眩晕: [Dazed]
@@ -81,30 +81,34 @@ commands:
 
   sn:
     fu:
-      template: '{$t玩家_RAW} HP{当前生命值}/{最大生命值} MP{当前精神值}/{最大精神值} IP{当前物资点}/{最大物资点} FP{物语点} Z{金币} PD{物防} MD{魔防}'
+      template: '{$t玩家_RAW} HP{生命值}/{生命值上限} MP{精神值}/{精神值上限} IP{物资点}/{物资点上限} FP{物语点} Z{金币} PD{物防} MD{魔防}'
       helpText: 自动设置最终物语名片
     fuS:
-      template: '{$t玩家_RAW} HP{当前生命值}/{最大生命值} MP{当前精神值}/{最大精神值} PD{物防} MD{魔防}'
+      template: '{$t玩家_RAW} HP{生命值}/{生命值上限} MP{精神值}/{精神值上限} PD{物防} MD{魔防}'
       helpText: 自动设置最终物语简短版名片
     fuD:
-      template: '{$t玩家_RAW} HP{当前生命值}/{最大生命值} MP{当前精神值}/{最大精神值} D{当前敏捷} I{当前洞察} M{当前力量} W{当前意志}'
+      template: '{$t玩家_RAW} HP{生命值}/{生命值上限} MP{精神值}/{精神值上限} D{当前敏捷} I{当前洞察} M{当前力量} W{当前意志}'
       helpText: 自动设置最终物语属性版名片
 
   st:
     show:
-      top: [敏捷, 洞察, 力量, 意志, 当前生命值, 当前精神值, 当前物资点, 物语点, 金币, 物防, 魔防, 先攻修正值]
+      top: [敏捷, 洞察, 力量, 意志, 生命值, 精神值, 物资点, 物语点, 金币, 物防, 魔防, 先攻修正值]
       sortBy: name
       itemsPerLine: 4
       ignores:
-        - 最大生命值
-        - 最大精神值
-        - 最大物资点
+        - 生命值上限
+        - 精神值上限
+        - 物资点上限
         - 迟缓
         - 眩晕
         - 虚弱
         - 动摇
         - 激怒
         - 中毒
+        - $fu敏捷调整
+        - $fu洞察调整
+        - $fu力量调整
+        - $fu意志调整
         - 羁绊一
         - 羁绊二
         - 羁绊三
@@ -135,12 +139,8 @@ commands:
         洞察: '{"d" + toStr(当前洞察) + fuAttributeSuffix(眩晕, "眩晕", 激怒, "激怒", $fu洞察调整)}'
         力量: '{"d" + toStr(当前力量) + fuAttributeSuffix(虚弱, "虚弱", 中毒, "中毒", $fu力量调整)}'
         意志: '{"d" + toStr(当前意志) + fuAttributeSuffix(动摇, "动摇", 中毒, "中毒", $fu意志调整)}'
-        当前生命值: '{当前生命值}/{最大生命值}'
-        当前精神值: '{当前精神值}/{最大精神值}'
-        当前物资点: '{当前物资点}/{最大物资点}'
+        生命值: '{生命值}/{生命值上限}'
+        精神值: '{精神值}/{精神值上限}'
+        物资点: '{物资点}/{物资点上限}'
         物防: '{物防}'
         魔防: '{魔防}'
-      showKeyAs:
-        当前生命值: 生命值
-        当前精神值: 精神值
-        当前物资点: 物资点

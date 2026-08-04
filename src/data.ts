@@ -11,13 +11,6 @@ export const attributeEffects: Record<Attribute, readonly [StatusEffect, StatusE
   "意志": ["动摇", "中毒"],
 };
 
-export const attributeAliasConfigKeys: Record<Attribute, string> = {
-  "敏捷": "敏捷检定别名",
-  "洞察": "洞察检定别名",
-  "力量": "力量检定别名",
-  "意志": "意志检定别名",
-};
-
 export const defaultAttributeAliases: Record<Attribute, readonly string[]> = {
   "敏捷": ["dex", "dexterity"],
   "洞察": ["ins", "insight"],
@@ -82,19 +75,19 @@ export const fuStHelp = `最终物语人物卡字段：
 洞察 | ins、insight
 力量 | mig、might
 意志 | wlp、willpower
-当前生命值 | hp、hit points、生命值
-最大生命值 | hpmax、生命值上限
-当前精神值 | mp、mind points、精神值
-最大精神值 | mpmax、精神值上限
-当前物资点 | ip、inventory points、物资点
-最大物资点 | ipmax、物资点上限
+生命值 | hp、hit points
+生命值上限 | hpmax、maximum hit points
+精神值 | mp、mind points
+精神值上限 | mpmax、maximum mind points
+物资点 | ip、inventory points
+物资点上限 | ipmax、maximum inventory points
 物语点 | fp、fabula points
 金币 | z、zenit
 先攻修正值 | im、initiative modifier
 物防 | pd、defense、物理防御
 魔防 | md、magic defense、魔法防御
 
-模板字段和 .st 别名固定；骰主配置的四维别名仅用于 .rc、.ds 以及物防/魔防的简单动态公式。
+模板字段和 .st 别名固定；四维别名也用于 .rc、.ds 以及物防/魔防的简单动态公式，英文别名不区分大小写。
 物防、魔防可以直接设置整数，例如 .st pd10；也可以保存 DiceScript 计算值，例如 .st &pd=mig+1。简单公式会规范化为当前属性（该例为 当前力量+1），从而跟随异常状态和 .ds 调整变化。
 
 .st 命令本身的用法请参考 .st help。`;
@@ -103,7 +96,7 @@ export const rcHelp = `最终物语检定指令：
 
 .rc <属性1>+<属性2>[修正值]
 
-属性支持敏捷、洞察、力量、意志及骰主配置的别名（默认 dex、ins、mig、wlp），不区分大小写。
+属性支持敏捷、洞察、力量、意志及固定英文别名（dex、ins、mig、wlp 等），英文别名不区分大小写。
 属性后可以直接指定正整数骰面，适用于未录入人物卡的情况。
 
 示例：
@@ -136,7 +129,7 @@ export const dsHelp = `最终物语临时调整属性骰指令：
 .ds rst <属性>：重置对应属性骰
 .ds rst all：重置全部属性骰
 
-属性支持敏捷、洞察、力量、意志及骰主配置的别名（默认 dex、ins、mig、wlp），不区分大小写；调整值必须是带正负号的整数。
+属性支持敏捷、洞察、力量、意志及固定英文别名（dex、ins、mig、wlp 等），英文别名不区分大小写；调整值必须是带正负号的整数。
 
 示例：
 .ds 力量+1：力量属性骰增大一级（6 ➯ 8 ➯ 10 ➯ 12）

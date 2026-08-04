@@ -1,6 +1,5 @@
 import {
   Attribute,
-  attributeAliasConfigKeys,
   attributeEffects,
   attributes,
   Clock,
@@ -13,37 +12,22 @@ export type AttributeAliasIndex = {
   pattern: string;
 };
 
+export class UserInputError extends Error {
+  readonly detail: unknown;
+
+  constructor(message: string, detail?: unknown) {
+    super(message);
+    this.name = "UserInputError";
+    this.detail = detail;
+  }
+}
+
 function normalizeAlias(value: string): string {
   return value.replace(/\s+/g, "").toLowerCase();
 }
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function parseAliasConfig(attribute: Attribute, rawValue: string): string[] {
-  let value: unknown;
-  try {
-    value = JSON.parse(rawValue);
-  } catch (error) {
-    throw new Error(`配置“${attributeAliasConfigKeys[attribute]}”不是有效的 JSON：${String(error)}`);
-  }
-  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
-    throw new Error(`配置“${attributeAliasConfigKeys[attribute]}”必须是字符串数组`);
-  }
-  return value;
-}
-
-export function registerConfigs(ext: seal.ExtInfo): void {
-  for (const attribute of attributes) {
-    seal.ext.registerStringConfig(
-      ext,
-      attributeAliasConfigKeys[attribute],
-      JSON.stringify(defaultAttributeAliases[attribute]),
-      `仅用于 .rc、.ds 及物防/魔防简单动态公式的${attribute}别名，JSON 字符串数组`,
-      "检定别名",
-    );
-  }
 }
 
 export function buildAttributeAliasIndex(
@@ -70,19 +54,40 @@ export function buildAttributeAliasIndex(
   return { aliases, pattern };
 }
 
-export function getAttributeAliasIndex(ext: seal.ExtInfo): AttributeAliasIndex {
-  const configuredAliases = {} as Record<Attribute, readonly string[]>;
-  for (const attribute of attributes) {
-    configuredAliases[attribute] = parseAliasConfig(
-      attribute,
-      seal.ext.getStringConfig(ext, attributeAliasConfigKeys[attribute]),
-    );
-  }
-  return buildAttributeAliasIndex(configuredAliases);
+export function getAttributeAliasIndex(): AttributeAliasIndex {
+  return buildAttributeAliasIndex(defaultAttributeAliases);
 }
 
 export function normalizeAttributeInput(value: string): string {
   return normalizeAlias(value);
+}
+
+export function parseClocks(rawValue: string): Clock[] {
+  let value: unknown;
+  try {
+    value = JSON.parse(rawValue || "[]");
+  } catch (error) {
+    throw new UserInputError(
+      "命刻数据损坏，请使用 .clk clr 清除后重新创建",
+      error,
+    );
+  }
+
+  const isClock = (item: unknown): item is Clock => {
+    if (!item || typeof item !== "object") {
+      return false;
+    }
+    const clock = item as Partial<Clock>;
+    return typeof clock.name === "string" && clock.name.length > 0 &&
+      Number.isInteger(clock.size) && Number(clock.size) > 0 &&
+      Number.isInteger(clock.current) && Number(clock.current) >= 0 &&
+      Number(clock.current) <= Number(clock.size);
+  };
+
+  if (!Array.isArray(value) || !value.every(isClock)) {
+    throw new UserInputError("命刻数据格式无效，请使用 .clk clr 清除后重新创建");
+  }
+  return value;
 }
 
 export function readCurrentAttributes(
@@ -109,9 +114,7 @@ export function readCurrentAttributes(
 }
 
 export function refreshPlayerGroupCard(ctx: seal.MsgContext): void {
-  if (ctx.player.autoSetNameTemplate) {
-    seal.setPlayerGroupCard(ctx, ctx.player.autoSetNameTemplate);
-  }
+  seal.setPlayerGroupCard(ctx, ctx.player.autoSetNameTemplate);
 }
 
 export function canonicalizeDefenseExpression(
@@ -175,35 +178,4 @@ export function genAttrStatusExpr(ctx: seal.MsgContext, attribute: Attribute): s
     parts.push(levelAdjustment > 0 ? `ds+${levelAdjustment}` : `ds${levelAdjustment}`);
   }
   return parts.length ? `（${parts.join("、")}）` : "";
-}
-
-export function parseClocks(rawValue: string): Clock[] {
-  if (!rawValue) {
-    return [];
-  }
-  let value: unknown;
-  try {
-    value = JSON.parse(rawValue);
-  } catch (error) {
-    throw new Error(`命刻数据不是有效的 JSON：${String(error)}`);
-  }
-  if (!Array.isArray(value)) {
-    throw new Error("命刻数据必须是数组");
-  }
-  return value.map((item, index) => {
-    if (!item || typeof item !== "object") {
-      throw new Error(`第 ${index + 1} 条命刻数据不是对象`);
-    }
-    const { name, size, current } = item as Partial<Clock>;
-    if (typeof name !== "string" || !name) {
-      throw new Error(`第 ${index + 1} 条命刻缺少有效名称`);
-    }
-    if (!Number.isInteger(size) || (size as number) <= 0) {
-      throw new Error(`命刻“${name}”的大小必须是正整数`);
-    }
-    if (!Number.isInteger(current) || (current as number) < 0 || (current as number) > (size as number)) {
-      throw new Error(`命刻“${name}”的进度必须是 0 到 ${size} 之间的整数`);
-    }
-    return { name, size: size as number, current: current as number };
-  });
 }

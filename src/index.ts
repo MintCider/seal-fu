@@ -24,9 +24,9 @@ import {
   parseClocks,
   readCurrentAttributes,
   refreshPlayerGroupCard,
-  registerConfigs,
   rmBondByIdx,
   rollDice,
+  UserInputError,
 } from "./util";
 
 // 帮助指令
@@ -40,8 +40,8 @@ function commandFu(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArg
 }
 
 // 检定
-function commandRc(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs, ext: seal.ExtInfo): seal.CmdExecuteResult {
-  const aliasIndex = getAttributeAliasIndex(ext);
+function commandRc(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs): seal.CmdExecuteResult {
+  const aliasIndex = getAttributeAliasIndex();
   const command = cmdArgs.getArgN(1);
   if (command === "help") {
     seal.replyToSender(ctx, msg, rcHelp);
@@ -71,7 +71,10 @@ function commandRc(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArg
   const hasExplicitDs2 = attr2Match[2] !== undefined;
   const explicitDs1 = hasExplicitDs1 ? Number(attr1Match[2]) : 0;
   const explicitDs2 = hasExplicitDs2 ? Number(attr2Match[2]) : 0;
-  if ((hasExplicitDs1 && explicitDs1 <= 0) || (hasExplicitDs2 && explicitDs2 <= 0)) {
+  if (
+    (hasExplicitDs1 && (!Number.isSafeInteger(explicitDs1) || explicitDs1 <= 0)) ||
+    (hasExplicitDs2 && (!Number.isSafeInteger(explicitDs2) || explicitDs2 <= 0))
+  ) {
     seal.replyToSender(ctx, msg, "指定骰面必须是正整数");
     return seal.ext.newCmdExecuteResult(true);
   }
@@ -211,8 +214,8 @@ function commandBuff(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdA
 }
 
 // 属性增减
-function commandDs(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs, ext: seal.ExtInfo): seal.CmdExecuteResult {
-  const aliasIndex = getAttributeAliasIndex(ext);
+function commandDs(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs): seal.CmdExecuteResult {
+  const aliasIndex = getAttributeAliasIndex();
   const command = cmdArgs.getArgN(1);
   if (command === "help") {
     seal.replyToSender(ctx, msg, dsHelp);
@@ -438,25 +441,31 @@ function commandBond(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdA
 // 命刻
 function commandClk(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs): seal.CmdExecuteResult {
   const command = cmdArgs.getArgN(1);
+  if (command === "help") {
+    seal.replyToSender(ctx, msg, clkHelp);
+    return seal.ext.newCmdExecuteResult(true);
+  }
+  if (command === "clr") {
+    seal.vars.strSet(ctx, "$gfu_clocks", JSON.stringify([]));
+    seal.replyToSender(ctx, msg, "群内全部命刻已删除");
+    return seal.ext.newCmdExecuteResult(true);
+  }
+
   const clocks: Clock[] = parseClocks(seal.vars.strGet(ctx, "$gfu_clocks")[0]);
   switch (command) {
-    case "help": {
-      seal.replyToSender(ctx, msg, clkHelp);
-      return seal.ext.newCmdExecuteResult(true);
-    }
     case "add": {
       const name = cmdArgs.getArgN(2);
       const size = cmdArgs.getArgN(3);
       const current = cmdArgs.getArgN(4);
       if (!name) {
-        seal.replyToSender(ctx, msg, "命刻名称不能为空");
+        seal.replyToSender(ctx, msg, "命刻名称不能为空，可使用 .clk help 查看使用说明");
         return seal.ext.newCmdExecuteResult(true);
       }
-      if (!size.match(/^[1-9]\d*$/)) {
+      if (!size.match(/^[1-9]\d*$/) || !Number.isSafeInteger(Number(size))) {
         seal.replyToSender(ctx, msg, "命刻大小有误，可使用 .clk help 查看使用说明");
         return seal.ext.newCmdExecuteResult(true);
       }
-      if (current && !current.match(/^\d+$/)) {
+      if (current && (!current.match(/^\d+$/) || !Number.isSafeInteger(Number(current)))) {
         seal.replyToSender(ctx, msg, "命刻进度有误，可使用 .clk help 查看使用说明");
         return seal.ext.newCmdExecuteResult(true);
       }
@@ -465,7 +474,7 @@ function commandClk(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdAr
         currentNum = Number(size);
       }
       clocks.push({
-        name: name,
+        name,
         size: Number(size),
         current: currentNum,
       });
@@ -483,11 +492,6 @@ function commandClk(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdAr
       clocks.splice(index, 1);
       seal.vars.strSet(ctx, "$gfu_clocks", JSON.stringify(clocks));
       seal.replyToSender(ctx, msg, `已删除命刻：${name}`);
-      return seal.ext.newCmdExecuteResult(true);
-    }
-    case "clr": {
-      seal.vars.strSet(ctx, "$gfu_clocks", JSON.stringify([]));
-      seal.replyToSender(ctx, msg, "群内全部命刻已删除");
       return seal.ext.newCmdExecuteResult(true);
     }
     case "fill": {
@@ -528,6 +532,16 @@ function commandClk(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdAr
   }
 }
 
+function formatErrorForLog(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return String(error);
+  }
+  const detail = error instanceof UserInputError && error.detail !== undefined
+    ? `\nCaused by: ${formatErrorForLog(error.detail)}`
+    : "";
+  return `${error.stack ?? `${error.name}: ${error.message}`}${detail}`;
+}
+
 function registerCommand(ext: seal.ExtInfo, key: string, help: string, func: (ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs, ext: seal.ExtInfo) => seal.CmdExecuteResult) {
   const cmd = seal.ext.newCmdItemInfo();
   cmd.name = key;
@@ -536,28 +550,37 @@ function registerCommand(ext: seal.ExtInfo, key: string, help: string, func: (ct
     try {
       return func(ctx, msg, cmdArgs, ext);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.error(`[seal-fu] ${key} command failed: ${message}`);
-      seal.replyToSender(ctx, msg, `最终物语指令执行失败：${message}`);
+      console.error(
+        `[seal-fu] command failed\ncommand=${key}\nrawArgs=${cmdArgs.rawArgs}\n${formatErrorForLog(error)}`,
+      );
+      const userMessage = error instanceof UserInputError
+        ? error.message
+        : "最终物语指令执行失败，请检查命令格式和人物卡字段；若问题持续，请将骰子日志交给维护者";
+      seal.replyToSender(ctx, msg, userMessage);
       return seal.ext.newCmdExecuteResult(true);
     }
   };
   ext.cmdMap[key] = cmd;
 }
 
-function stCallBack(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs, ext: seal.ExtInfo): void {
-  if (cmdArgs.command.toLowerCase() !== "st" || seal.vars.strGet(ctx, "$t游戏模式")[0] !== "fu") {
+function stCallBack(ctx: seal.MsgContext, msg: seal.Message, _cmdArgs: seal.CmdArgs): void {
+  if (seal.vars.strGet(ctx, "$tSystem")[0] !== "fu" || !msg.message.startsWith(".st")) {
     return;
   }
 
   try {
-    if (normalizeDefenseExpressions(ctx, getAttributeAliasIndex(ext))) {
+    if (normalizeDefenseExpressions(ctx, getAttributeAliasIndex())) {
       refreshPlayerGroupCard(ctx);
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`[seal-fu] failed to normalize defense expressions: ${message}`);
-    seal.replyToSender(ctx, msg, `物防/魔防公式规范化失败：${message}`);
+    console.error(
+      `[seal-fu] failed to normalize defense expressions\nmessage=${msg.message}\n${formatErrorForLog(error)}`,
+    );
+    seal.replyToSender(
+      ctx,
+      msg,
+      "物防/魔防公式规范化失败，请检查动态值是否为合法 DiceScript 表达式；若问题持续，请将骰子日志交给维护者",
+    );
   }
 }
 
@@ -567,7 +590,6 @@ function main() {
   if (!ext) {
     ext = seal.ext.new("seal-fu", "Mint Cider", __PLUGIN_VERSION__);
     seal.ext.register(ext);
-    registerConfigs(ext);
     registerCommand(ext, "fu", fuHelp, commandFu);
     registerCommand(ext, "rc", rcHelp, commandRc);
     registerCommand(ext, "ri", riHelp, commandRi);
@@ -575,7 +597,7 @@ function main() {
     registerCommand(ext, "ds", dsHelp, commandDs);
     registerCommand(ext, "bond", bondHelp, commandBond);
     registerCommand(ext, "clk", clkHelp, commandClk);
-    ext.onCommandReceived = (ctx, msg, cmdArgs) => stCallBack(ctx, msg, cmdArgs, ext);
+    ext.onCommandReceived = stCallBack;
   }
 }
 

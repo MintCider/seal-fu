@@ -6,7 +6,9 @@ import type { Attribute } from "../src/data";
 import {
   buildAttributeAliasIndex,
   canonicalizeDefenseExpression,
+  getAttributeAliasIndex,
   parseClocks,
+  UserInputError,
 } from "../src/util";
 
 function aliases(overrides: Partial<Record<Attribute, readonly string[]>> = {}) {
@@ -42,12 +44,21 @@ test("simple defense formulas use current attributes", () => {
   assert.equal(canonicalizeDefenseExpression("max(当前力量,当前敏捷)+1", index), null);
 });
 
+test("built-in English attribute aliases are case-insensitive", () => {
+  const index = getAttributeAliasIndex();
+
+  assert.equal(index.aliases.dex, "敏捷");
+  assert.equal(index.aliases.mig, "力量");
+  assert.equal(canonicalizeDefenseExpression("MiG+1", index), "当前力量+1");
+  assert.equal(canonicalizeDefenseExpression("WILLPOWER-2", index), "当前意志-2");
+});
+
 test("clock data is parsed and validated", () => {
   assert.deepEqual(parseClocks(""), []);
   assert.deepEqual(parseClocks('[{"name":"危机","size":6,"current":2}]'), [
     { name: "危机", size: 6, current: 2 },
   ]);
-  assert.throws(() => parseClocks("not json"), /不是有效的 JSON/);
-  assert.throws(() => parseClocks('[{"name":"危机","size":0,"current":0}]'), /正整数/);
-  assert.throws(() => parseClocks('[{"name":"危机","size":6,"current":7}]'), /0 到 6/);
+  assert.throws(() => parseClocks("not json"), UserInputError);
+  assert.throws(() => parseClocks('[{"name":"危机","size":0,"current":0}]'), /命刻数据格式无效/);
+  assert.throws(() => parseClocks('[{"name":"危机","size":6,"current":7}]'), /命刻数据格式无效/);
 });
