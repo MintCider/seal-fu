@@ -6,8 +6,7 @@
 // @timestamp    {{TIMESTAMP}}
 // @license      MIT
 // @homepageURL  https://github.com/MintCider/seal-fu
-// @updateUrl    https://github.com/MintCider/seal-fu/releases/latest/download/seal-fu.js
-// @sealVersion  >=1.2.0-0
+// @sealVersion  >=1.6.0
 // ==/UserScript==
 
 {{RELEASE_NOTES}}

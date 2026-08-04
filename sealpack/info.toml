@@ -12,7 +12,7 @@ repository = "https://github.com/MintCider/seal-fu"
 keywords = ["跑团", "规则", "最终物语", "Fabula Ultima", "FU"]
 
 [package.seal]
-min_version = "1.2.0-0"
+min_version = "1.6.0"
 
 [dependencies]
 
@@ -26,7 +26,7 @@ scripts = ["scripts/seal-fu.js"]
 decks = []
 reply = []
 helpdoc = []
-templates = []
+templates = ["templates/fu.yaml"]
 
 [store]
 readme = "README.md"

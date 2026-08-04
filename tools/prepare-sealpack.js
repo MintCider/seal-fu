@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { formatUpdatedTime, readCommitTimestamp } = require("./build-metadata");
 
 const root = path.resolve(__dirname, "..");
 const packageJson = JSON.parse(
@@ -7,6 +8,7 @@ const packageJson = JSON.parse(
 );
 const stagingDirectory = path.join(root, "dist", "sealpack");
 const manifestTemplatePath = path.join(root, "sealpack", "info.toml");
+const gameSystemTemplatePath = path.join(root, "sealpack", "templates", "fu.yaml");
 const builtScriptPath = path.join(root, "dist", "seal-fu.js");
 
 if (!fs.existsSync(builtScriptPath)) {
@@ -23,9 +25,25 @@ if (placeholderCount !== 1) {
   );
 }
 
+const gameSystemTemplate = fs.readFileSync(gameSystemTemplatePath, "utf8");
+const packageVersionPlaceholder = "__PACKAGE_VERSION__";
+const packageUpdatedTimePlaceholder = "__PACKAGE_UPDATED_TIME__";
+for (const placeholder of [packageVersionPlaceholder, packageUpdatedTimePlaceholder]) {
+  const count = gameSystemTemplate.split(placeholder).length - 1;
+  if (count !== 1) {
+    throw new Error(`Expected exactly one ${placeholder} in ${gameSystemTemplatePath}`);
+  }
+}
+
+const timestamp = readCommitTimestamp(root);
+const renderedGameSystemTemplate = gameSystemTemplate
+  .replace(packageVersionPlaceholder, packageJson.version)
+  .replace(packageUpdatedTimePlaceholder, formatUpdatedTime(timestamp, ""));
+
 fs.rmSync(stagingDirectory, { recursive: true, force: true });
 fs.mkdirSync(path.join(stagingDirectory, "scripts"), { recursive: true });
 fs.mkdirSync(path.join(stagingDirectory, "assets"), { recursive: true });
+fs.mkdirSync(path.join(stagingDirectory, "templates"), { recursive: true });
 
 fs.writeFileSync(
   path.join(stagingDirectory, "info.toml"),
@@ -37,6 +55,10 @@ fs.writeFileSync(
 fs.copyFileSync(
   path.join(root, "README.md"),
   path.join(stagingDirectory, "README.md"),
+);
+fs.writeFileSync(
+  path.join(stagingDirectory, "templates", "fu.yaml"),
+  renderedGameSystemTemplate,
 );
 fs.copyFileSync(
   builtScriptPath,

@@ -392,7 +392,7 @@ declare namespace seal {
      * @param defaultValue 配置项值
      * @param desc 描述
      */
-    registerStringConfig(ext: ExtInfo,key: string,defaultValue: string,desc?: string): unknown;
+    registerStringConfig(ext: ExtInfo,key: string,defaultValue: string,desc?: string,group?: string): unknown;
     /**
      * 注册一个整型的配置项
      * @param ext 扩展对象
@@ -649,6 +649,10 @@ declare namespace seal {
     strGet(ctx: MsgContext, key: string): [string, boolean];
     /** 赋值 key 为 value 等价于指令 `text {key=value}` value 类型为字符串 */
     strSet(ctx: MsgContext, key: string, value: string): void;
+    /** 获取计算变量的 DiceScript 表达式。 */
+    computedGet(ctx: MsgContext, key: string): [string, boolean];
+    /** 将 DiceScript 表达式保存为计算变量。 */
+    computedSet(ctx: MsgContext, key: string, expression: string): void;
   }
 
   export const gameSystem: {

@@ -1,6 +1,6 @@
 {
   "name": "seal-fu",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "private": true,
   "description": "为海豹核心实现「最终物语（Fabula Ultima）」规则支持",
   "author": "Mint Cider",
@@ -9,10 +9,11 @@
   "license": "MIT",
   "packageManager": "pnpm@11.17.0",
   "scripts": {
+    "test": "node tools/test.js",
     "typecheck": "tsc --noEmit",
     "build": "node tools/build.js",
     "build:dev": "node tools/build.js --dev",
-    "check": "pnpm run typecheck && pnpm run build",
+    "check": "pnpm run test && pnpm run typecheck && pnpm run build",
     "package:prepare": "node tools/prepare-sealpack.js",
     "package:check": "pnpm run check && pnpm run package:prepare && sealpack validate dist/sealpack && sealpack size dist/sealpack"
   },

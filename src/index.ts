@@ -1,4 +1,5 @@
 import {
+  Attribute,
   bondHelp,
   buffHelp,
   clkHelp,
@@ -6,47 +7,27 @@ import {
   dsHelp,
   emoToKey,
   emoToValue,
-  evalHelp,
   fuHelp,
   fuStHelp,
   negEmo,
   numToChinese,
   rcHelp,
   riHelp,
-  ruleTemplate,
+  statusEffects,
+  StatusEffect,
 } from "./data";
 import {
-  genAttrAlias,
   genAttrStatusExpr,
-  reEvalAttr,
+  getAttributeAliasIndex,
+  normalizeAttributeInput,
+  normalizeDefenseExpressions,
+  parseClocks,
+  readCurrentAttributes,
+  refreshPlayerGroupCard,
   registerConfigs,
   rmBondByIdx,
   rollDice,
 } from "./util";
-
-function registerTemplate(ext: seal.ExtInfo) {
-  try {
-    const template = ruleTemplate;
-    template["alias"]["生命值"] = JSON.parse(seal.ext.getStringConfig(ext, "生命值别名"));
-    template["alias"]["生命值上限"] = JSON.parse(seal.ext.getStringConfig(ext, "生命值上限别名"));
-    template["alias"]["精神值"] = JSON.parse(seal.ext.getStringConfig(ext, "精神值别名"));
-    template["alias"]["精神值上限"] = JSON.parse(seal.ext.getStringConfig(ext, "精神值上限别名"));
-    template["alias"]["物资点"] = JSON.parse(seal.ext.getStringConfig(ext, "物资点别名"));
-    template["alias"]["物资点上限"] = JSON.parse(seal.ext.getStringConfig(ext, "物资点上限别名"));
-    template["alias"]["物语点"] = JSON.parse(seal.ext.getStringConfig(ext, "物语点别名"));
-    template["alias"]["金币"] = JSON.parse(seal.ext.getStringConfig(ext, "金币别名"));
-    template["alias"]["先攻修正值"] = JSON.parse(seal.ext.getStringConfig(ext, "先攻修正值别名"));
-    template["alias"]["物防"] = JSON.parse(seal.ext.getStringConfig(ext, "物防别名"));
-    template["alias"]["魔防"] = JSON.parse(seal.ext.getStringConfig(ext, "魔防别名"));
-    template["alias"]["敏捷骰面初始值"] = JSON.parse(seal.ext.getStringConfig(ext, "敏捷骰面初始值别名"));
-    template["alias"]["洞察骰面初始值"] = JSON.parse(seal.ext.getStringConfig(ext, "洞察骰面初始值别名"));
-    template["alias"]["力量骰面初始值"] = JSON.parse(seal.ext.getStringConfig(ext, "力量骰面初始值别名"));
-    template["alias"]["意志骰面初始值"] = JSON.parse(seal.ext.getStringConfig(ext, "意志骰面初始值别名"));
-    seal.gameSystem.newTemplate(JSON.stringify(ruleTemplate));
-  } catch (e) {
-    console.log(e);
-  }
-}
 
 // 帮助指令
 function commandFu(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs): seal.CmdExecuteResult {
@@ -60,86 +41,73 @@ function commandFu(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArg
 
 // 检定
 function commandRc(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs, ext: seal.ExtInfo): seal.CmdExecuteResult {
-  // Retrieve attribute aliases from config
-  const attributeAlias = genAttrAlias(ext);
-  // Build aliases string for future regexp
-  let aliases = "";
-  for (const key in attributeAlias) {
-    aliases += `${key}|`;
-  }
-  aliases = aliases.slice(0, -1);
-
+  const aliasIndex = getAttributeAliasIndex(ext);
   const command = cmdArgs.getArgN(1);
-  // Help message
   if (command === "help") {
     seal.replyToSender(ctx, msg, rcHelp);
     return seal.ext.newCmdExecuteResult(true);
   }
-  // Check format
-  const checkStr = cmdArgs.getRestArgsFrom(1).replace(/\s+/g, '').toLowerCase();
-  const checkRegExp = new RegExp(`^((?:${aliases})\\d*?)\\+((?:${aliases})\\d*?)([+-]\\d+)?$`, "i");
+
+  const checkStr = normalizeAttributeInput(cmdArgs.getRestArgsFrom(1));
+  const attributePattern = `(?:${aliasIndex.pattern})`;
+  const checkRegExp = new RegExp(`^(${attributePattern}\\d*)\\+(${attributePattern}\\d*)([+-]\\d+)?$`, "i");
   const matches = checkStr.match(checkRegExp);
   if (!matches) {
     seal.replyToSender(ctx, msg, "检定格式有误，可使用 .rc help 查看使用说明");
     return seal.ext.newCmdExecuteResult(true);
   }
-  // Parse attribute and optional dice size
-  const attrRegExp = new RegExp(`^(${aliases})(\\d+)?$`, "i");
+
+  const attrRegExp = new RegExp(`^(${aliasIndex.pattern})(\\d+)?$`, "i");
   const attr1Match = matches[1].match(attrRegExp);
   const attr2Match = matches[2].match(attrRegExp);
   if (!attr1Match || !attr2Match) {
     seal.replyToSender(ctx, msg, "检定格式有误，可使用 .rc help 查看使用说明");
     return seal.ext.newCmdExecuteResult(true);
   }
-  const attribute1: string = attributeAlias[attr1Match[1]];
-  const attribute2: string = attributeAlias[attr2Match[1]];
-  const explicitDs1 = attr1Match[2] ? Number(attr1Match[2]) : 0;
-  const explicitDs2 = attr2Match[2] ? Number(attr2Match[2]) : 0;
-  const modifier: string = matches[3];
-  // Get attribute value
-  reEvalAttr(ctx, ext);
-  let attributeNumber1: number;
-  if (explicitDs1) {
-    attributeNumber1 = explicitDs1;
-  } else {
-    attributeNumber1 = seal.vars.intGet(ctx, `${attribute1}骰面`)[0];
-    if (!attributeNumber1) {
-      seal.replyToSender(ctx, msg, `${seal.vars.strGet(ctx, "$t玩家")[0]}未设置${attribute1}属性`);
+
+  const attribute1 = aliasIndex.aliases[normalizeAttributeInput(attr1Match[1])];
+  const attribute2 = aliasIndex.aliases[normalizeAttributeInput(attr2Match[1])];
+  const hasExplicitDs1 = attr1Match[2] !== undefined;
+  const hasExplicitDs2 = attr2Match[2] !== undefined;
+  const explicitDs1 = hasExplicitDs1 ? Number(attr1Match[2]) : 0;
+  const explicitDs2 = hasExplicitDs2 ? Number(attr2Match[2]) : 0;
+  if ((hasExplicitDs1 && explicitDs1 <= 0) || (hasExplicitDs2 && explicitDs2 <= 0)) {
+    seal.replyToSender(ctx, msg, "指定骰面必须是正整数");
+    return seal.ext.newCmdExecuteResult(true);
+  }
+
+  const currentAttributes = readCurrentAttributes(ctx, [attribute1, attribute2]);
+  const attributeNumber1 = hasExplicitDs1 ? explicitDs1 : currentAttributes[attribute1];
+  const attributeNumber2 = hasExplicitDs2 ? explicitDs2 : currentAttributes[attribute2];
+  for (const [attribute, dice] of [[attribute1, attributeNumber1], [attribute2, attributeNumber2]] as const) {
+    if (!dice) {
+      seal.replyToSender(ctx, msg, `${seal.vars.strGet(ctx, "$t玩家")[0]}未设置${attribute}属性`);
       return seal.ext.newCmdExecuteResult(true);
     }
   }
-  let attributeNumber2: number;
-  if (explicitDs2) {
-    attributeNumber2 = explicitDs2;
-  } else {
-    attributeNumber2 = seal.vars.intGet(ctx, `${attribute2}骰面`)[0];
-    if (!attributeNumber2) {
-      seal.replyToSender(ctx, msg, `${seal.vars.strGet(ctx, "$t玩家")[0]}未设置${attribute2}属性`);
-      return seal.ext.newCmdExecuteResult(true);
-    }
-  }
-  const modifierNumber = modifier ? Number(modifier) : 0;
-  // Roll
+
+  const modifier = matches[3] ?? "";
+  const modifierNumber = Number(modifier || 0);
   const roll1 = rollDice(attributeNumber1);
   const roll2 = rollDice(attributeNumber2);
   const result = roll1 + roll2 + modifierNumber;
   const hr = roll1 > roll2 ? roll1 : roll2;
   const fumble = roll1 === 1 && roll2 === 1;
   const criticalSuccess = roll1 === roll2 && roll1 >= 6;
-  seal.replyToSender(ctx, msg,
-    seal.vars.strGet(ctx, "$t玩家")[0] + `的${attribute1}+${attribute2}${modifier ? modifier : ""}检定结果为：` +
-    `d${attributeNumber1}` + (explicitDs1 ? "" : genAttrStatusExpr(ctx, attribute1)) +
-    `+d${attributeNumber2}` + (explicitDs2 ? "" : genAttrStatusExpr(ctx, attribute2)) +
-    `${modifier ? modifier : ""}=` +
-    `[${roll1}+${roll2}${modifier ? modifier : ""}]=${result} ` +
-    `${fumble ? "大失败！" : ""}${criticalSuccess ? "大成功！" : ""}\n` +
-    `HR：${hr}`
+  const expression = `d${attributeNumber1}${hasExplicitDs1 ? "" : genAttrStatusExpr(ctx, attribute1)}` +
+    `+d${attributeNumber2}${hasExplicitDs2 ? "" : genAttrStatusExpr(ctx, attribute2)}${modifier}`;
+  const rolls = `[${roll1}+${roll2}${modifier}]=${result}`;
+  seal.replyToSender(
+    ctx,
+    msg,
+    `${seal.vars.strGet(ctx, "$t玩家")[0]}的${attribute1}+${attribute2}${modifier}检定结果为：` +
+      `${expression}=${rolls} ${fumble ? "大失败！" : ""}${criticalSuccess ? "大成功！" : ""}\nHR：${hr}`,
   );
   return seal.ext.newCmdExecuteResult(true);
 }
 
 // 先攻检定
-function commandRi(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs, ext: seal.ExtInfo): seal.CmdExecuteResult {
+function commandRi(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs): seal.CmdExecuteResult {
   const modifier = cmdArgs.getArgN(1);
   if (modifier === "help") {
     seal.replyToSender(ctx, msg, riHelp);
@@ -149,14 +117,13 @@ function commandRi(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArg
     seal.replyToSender(ctx, msg, "先攻检定的额外修正值格式错误，可以使用 .ri help 查看使用说明");
     return seal.ext.newCmdExecuteResult(true);
   }
-  // Get attribute value
-  reEvalAttr(ctx, ext);
-  const dexNumber = seal.vars.intGet(ctx, `敏捷骰面`)[0];
+  const currentAttributes = readCurrentAttributes(ctx, ["敏捷", "洞察"]);
+  const dexNumber = currentAttributes["敏捷"];
   if (!dexNumber) {
     seal.replyToSender(ctx, msg, `${seal.vars.strGet(ctx, "$t玩家")[0]}未设置敏捷属性`);
     return seal.ext.newCmdExecuteResult(true);
   }
-  const insNumber = seal.vars.intGet(ctx, `洞察骰面`)[0];
+  const insNumber = currentAttributes["洞察"];
   if (!insNumber) {
     seal.replyToSender(ctx, msg, `${seal.vars.strGet(ctx, "$t玩家")[0]}未设置洞察属性`);
     return seal.ext.newCmdExecuteResult(true);
@@ -180,7 +147,7 @@ function commandRi(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArg
 }
 
 // 异常状态
-function commandBuff(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs, ext: seal.ExtInfo): seal.CmdExecuteResult {
+function commandBuff(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs): seal.CmdExecuteResult {
   const command = cmdArgs.getArgN(1);
   switch (command) {
     case "help": {
@@ -196,43 +163,43 @@ function commandBuff(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdA
       const effect = seal.vars.intGet(ctx, command)[0];
       if (effect) {
         seal.vars.intSet(ctx, command, 0);
-        reEvalAttr(ctx, ext);
+        refreshPlayerGroupCard(ctx);
         seal.replyToSender(ctx, msg, seal.vars.strGet(ctx, "$t玩家")[0] + `的${command}状态消退了……`);
         return seal.ext.newCmdExecuteResult(true);
       } else {
         seal.vars.intSet(ctx, command, 1);
-        reEvalAttr(ctx, ext);
+        refreshPlayerGroupCard(ctx);
         seal.replyToSender(ctx, msg, seal.vars.strGet(ctx, "$t玩家")[0] + `进入${command}状态了……`);
         return seal.ext.newCmdExecuteResult(true);
       }
     }
     case "add": {
       const effect = cmdArgs.getArgN(2);
-      if (!["迟缓", "眩晕", "虚弱", "动摇", "激怒", "中毒"].includes(effect)) {
+      if (!statusEffects.includes(effect as StatusEffect)) {
         seal.replyToSender(ctx, msg, "异常状态有误，可使用 .buff help 查看使用说明");
         return seal.ext.newCmdExecuteResult(true);
       }
       seal.vars.intSet(ctx, effect, 1);
-      reEvalAttr(ctx, ext);
+      refreshPlayerGroupCard(ctx);
       seal.replyToSender(ctx, msg, seal.vars.strGet(ctx, "$t玩家")[0] + `进入${effect}状态了……`);
       return seal.ext.newCmdExecuteResult(true);
     }
     case "del": {
       const effect = cmdArgs.getArgN(2);
-      if (!["迟缓", "眩晕", "虚弱", "动摇", "激怒", "中毒"].includes(effect)) {
+      if (!statusEffects.includes(effect as StatusEffect)) {
         seal.replyToSender(ctx, msg, "异常状态有误，可使用 .buff help 查看使用说明");
         return seal.ext.newCmdExecuteResult(true);
       }
       seal.vars.intSet(ctx, effect, 0);
-      reEvalAttr(ctx, ext);
+      refreshPlayerGroupCard(ctx);
       seal.replyToSender(ctx, msg, seal.vars.strGet(ctx, "$t玩家")[0] + `的${effect}状态消退了……`);
       return seal.ext.newCmdExecuteResult(true);
     }
     case "clr": {
-      for (const effect of ["迟缓", "眩晕", "虚弱", "动摇", "激怒", "中毒"]) {
+      for (const effect of statusEffects) {
         seal.vars.intSet(ctx, effect, 0);
       }
-      reEvalAttr(ctx, ext);
+      refreshPlayerGroupCard(ctx);
       seal.replyToSender(ctx, msg, seal.vars.strGet(ctx, "$t玩家")[0] + `的全部状态消退了……`);
       return seal.ext.newCmdExecuteResult(true);
     }
@@ -245,68 +212,48 @@ function commandBuff(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdA
 
 // 属性增减
 function commandDs(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs, ext: seal.ExtInfo): seal.CmdExecuteResult {
-  // Retrieve attribute aliases from config
-  const attributeAlias = genAttrAlias(ext);
-  // Build aliases string for future regexp
-  let aliases = "";
-  for (const key in attributeAlias) {
-    aliases += `${key}|`;
-  }
-  aliases = aliases.slice(0, -1);
-
+  const aliasIndex = getAttributeAliasIndex(ext);
   const command = cmdArgs.getArgN(1);
-  // Help message
   if (command === "help") {
     seal.replyToSender(ctx, msg, dsHelp);
     return seal.ext.newCmdExecuteResult(true);
   }
   // Reset dice size
   if (command === "rst") {
-    let attribute = cmdArgs.getArgN(2).toLowerCase();
-    if (attribute === "all") {
-      seal.vars.intSet(ctx, "敏捷骰面增减值", 0);
-      seal.vars.intSet(ctx, "洞察骰面增减值", 0);
-      seal.vars.intSet(ctx, "力量骰面增减值", 0);
-      seal.vars.intSet(ctx, "意志骰面增减值", 0);
-      reEvalAttr(ctx, ext);
+    const rawAttribute = normalizeAttributeInput(cmdArgs.getArgN(2));
+    if (rawAttribute === "all") {
+      for (const attribute of ["敏捷", "洞察", "力量", "意志"] as const) {
+        seal.vars.intSet(ctx, `$fu${attribute}调整`, 0);
+      }
+      refreshPlayerGroupCard(ctx);
       seal.replyToSender(ctx, msg, seal.vars.strGet(ctx, "$t玩家")[0] + "全部属性骰的临时变动重置了");
       return seal.ext.newCmdExecuteResult(true);
     }
-    const checkRegExp = new RegExp(`^(${aliases})$`, "i");
-    // if (!attribute.match(/^(灵巧|洞察|力量|意志|dex|ins|mig|wlp)$/i)) {
-    if (!attribute.match(checkRegExp)) {
+    const attribute = aliasIndex.aliases[rawAttribute];
+    if (!attribute) {
       seal.replyToSender(ctx, msg, "属性有误，可使用 .ds help 查看使用说明");
       return seal.ext.newCmdExecuteResult(true);
     }
-    attribute = attributeAlias[attribute];
-    seal.vars.intSet(ctx, `${attribute}骰面增减值`, 0);
-    reEvalAttr(ctx, ext);
+    seal.vars.intSet(ctx, `$fu${attribute}调整`, 0);
+    refreshPlayerGroupCard(ctx);
     seal.replyToSender(ctx, msg, seal.vars.strGet(ctx, "$t玩家")[0] + `${attribute}属性骰的临时变动重置了`);
     return seal.ext.newCmdExecuteResult(true);
   }
   // Adjust dice size
-  const dsStr = cmdArgs.getRestArgsFrom(1).replace(/\s+/g, '').toLowerCase();
-  const checkRegExp = new RegExp(`^(${aliases})([+-]\\d+)$`, "i");
-  // const matches = dsStr.match(/^(灵巧|洞察|力量|意志|dex|ins|mig|wlp)([+-]\d+)$/i);
+  const dsStr = normalizeAttributeInput(cmdArgs.getRestArgsFrom(1));
+  const checkRegExp = new RegExp(`^(${aliasIndex.pattern})([+-]\\d+)$`, "i");
   const matches = dsStr.match(checkRegExp);
   if (!matches) {
     seal.replyToSender(ctx, msg, "属性变动格式有误，可使用 .ds help 查看使用说明");
     return seal.ext.newCmdExecuteResult(true);
   }
-  const attribute: string = attributeAlias[matches[1]];
+  const attribute: Attribute = aliasIndex.aliases[normalizeAttributeInput(matches[1])];
   const modifier = matches[2];
-  let ds = seal.vars.intGet(ctx, `${attribute}骰面增减值`)[0];
+  let ds = seal.vars.intGet(ctx, `$fu${attribute}调整`)[0];
   ds += Number(modifier);
-  seal.vars.intSet(ctx, `${attribute}骰面增减值`, ds);
-  reEvalAttr(ctx, ext);
+  seal.vars.intSet(ctx, `$fu${attribute}调整`, ds);
+  refreshPlayerGroupCard(ctx);
   seal.replyToSender(ctx, msg, seal.vars.strGet(ctx, "$t玩家")[0] + `${attribute}属性骰临时${modifier}`);
-  return seal.ext.newCmdExecuteResult(true);
-}
-
-// 核算属性
-function commandEval(ctx: seal.MsgContext, msg: seal.Message, _: seal.CmdArgs, ext: seal.ExtInfo): seal.CmdExecuteResult {
-  reEvalAttr(ctx, ext);
-  seal.replyToSender(ctx, msg, "属性核算完毕");
   return seal.ext.newCmdExecuteResult(true);
 }
 
@@ -491,7 +438,7 @@ function commandBond(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdA
 // 命刻
 function commandClk(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs): seal.CmdExecuteResult {
   const command = cmdArgs.getArgN(1);
-  const clocks: Clock[] = JSON.parse(seal.vars.strGet(ctx, "$gfu_clocks")[0] ? seal.vars.strGet(ctx, "$gfu_clocks")[0] : "[]");
+  const clocks: Clock[] = parseClocks(seal.vars.strGet(ctx, "$gfu_clocks")[0]);
   switch (command) {
     case "help": {
       seal.replyToSender(ctx, msg, clkHelp);
@@ -501,7 +448,11 @@ function commandClk(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdAr
       const name = cmdArgs.getArgN(2);
       const size = cmdArgs.getArgN(3);
       const current = cmdArgs.getArgN(4);
-      if (!size.match(/^\d+$/)) {
+      if (!name) {
+        seal.replyToSender(ctx, msg, "命刻名称不能为空");
+        return seal.ext.newCmdExecuteResult(true);
+      }
+      if (!size.match(/^[1-9]\d*$/)) {
         seal.replyToSender(ctx, msg, "命刻大小有误，可使用 .clk help 查看使用说明");
         return seal.ext.newCmdExecuteResult(true);
       }
@@ -516,7 +467,7 @@ function commandClk(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdAr
       clocks.push({
         name: name,
         size: Number(size),
-        current: current ? Number(current) : 0,
+        current: currentNum,
       });
       seal.vars.strSet(ctx, "$gfu_clocks", JSON.stringify(clocks));
       seal.replyToSender(ctx, msg, `已创建大小为${size}的命刻：${name}`);
@@ -581,18 +532,33 @@ function registerCommand(ext: seal.ExtInfo, key: string, help: string, func: (ct
   const cmd = seal.ext.newCmdItemInfo();
   cmd.name = key;
   cmd.help = help;
-  cmd.solve = (ctx, msg, cmdArgs) => func(ctx, msg, cmdArgs, ext);
+  cmd.solve = (ctx, msg, cmdArgs) => {
+    try {
+      return func(ctx, msg, cmdArgs, ext);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`[seal-fu] ${key} command failed: ${message}`);
+      seal.replyToSender(ctx, msg, `最终物语指令执行失败：${message}`);
+      return seal.ext.newCmdExecuteResult(true);
+    }
+  };
   ext.cmdMap[key] = cmd;
 }
 
-function stCallBack(ctx: seal.MsgContext, msg: seal.Message, ext: seal.ExtInfo) {
-  if (seal.vars.strGet(ctx, "$tSystem")[0] !== "fu") {
+function stCallBack(ctx: seal.MsgContext, msg: seal.Message, cmdArgs: seal.CmdArgs, ext: seal.ExtInfo): void {
+  if (cmdArgs.command.toLowerCase() !== "st" || seal.vars.strGet(ctx, "$t游戏模式")[0] !== "fu") {
     return;
   }
-  if (!msg.message.startsWith(".st")) {
-    return;
+
+  try {
+    if (normalizeDefenseExpressions(ctx, getAttributeAliasIndex(ext))) {
+      refreshPlayerGroupCard(ctx);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[seal-fu] failed to normalize defense expressions: ${message}`);
+    seal.replyToSender(ctx, msg, `物防/魔防公式规范化失败：${message}`);
   }
-  reEvalAttr(ctx, ext);
 }
 
 function main() {
@@ -602,16 +568,14 @@ function main() {
     ext = seal.ext.new("seal-fu", "Mint Cider", __PLUGIN_VERSION__);
     seal.ext.register(ext);
     registerConfigs(ext);
-    registerTemplate(ext);
     registerCommand(ext, "fu", fuHelp, commandFu);
     registerCommand(ext, "rc", rcHelp, commandRc);
     registerCommand(ext, "ri", riHelp, commandRi);
     registerCommand(ext, "buff", buffHelp, commandBuff);
     registerCommand(ext, "ds", dsHelp, commandDs);
-    registerCommand(ext, "eval", evalHelp, commandEval);
     registerCommand(ext, "bond", bondHelp, commandBond);
     registerCommand(ext, "clk", clkHelp, commandClk);
-    ext.onCommandReceived = (ctx, msg, _) => stCallBack(ctx, msg, ext);
+    ext.onCommandReceived = (ctx, msg, cmdArgs) => stCallBack(ctx, msg, cmdArgs, ext);
   }
 }
 
