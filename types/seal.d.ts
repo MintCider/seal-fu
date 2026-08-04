@@ -649,6 +649,10 @@ declare namespace seal {
     strGet(ctx: MsgContext, key: string): [string, boolean];
     /** 赋值 key 为 value 等价于指令 `text {key=value}` value 类型为字符串 */
     strSet(ctx: MsgContext, key: string, value: string): void;
+    /** 获取计算变量的 DiceScript 表达式。 */
+    computedGet(ctx: MsgContext, key: string): [string, boolean];
+    /** 将 DiceScript 表达式保存为计算变量。 */
+    computedSet(ctx: MsgContext, key: string, expression: string): void;
   }
 
   export const gameSystem: {

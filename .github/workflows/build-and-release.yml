@@ -64,7 +64,6 @@ jobs:
           name: release-assets-${{ github.run_id }}
           if-no-files-found: error
           path: |
-            dist/seal-fu.js
             dist/*.sealpack
             dist/sealpack/**
 
@@ -123,7 +122,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/seal-fu.js
             dist/seal-fu.sealpack
           body_path: docs/release_notes/${{ github.ref_name }}.md
           fail_on_unmatched_files: true
