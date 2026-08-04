@@ -23,23 +23,21 @@ function renderHeader(timestamp) {
     `v${version}.md`,
   );
 
-  if (!fs.existsSync(releaseNotePath)) {
-    throw new Error(`Missing release notes: ${releaseNotePath}`);
-  }
-
-  const releaseNotes = fs
-    .readFileSync(releaseNotePath, "utf8")
-    .trimEnd()
-    .split(/\r?\n/)
-    .map((line) => (line.length > 0 ? `// ${line}` : "//"))
-    .join("\n");
+  const releaseNotes = fs.existsSync(releaseNotePath)
+    ? fs
+      .readFileSync(releaseNotePath, "utf8")
+      .trimEnd()
+      .split(/\r?\n/)
+      .map((line) => (line.length > 0 ? `// ${line}` : "//"))
+      .join("\n")
+    : "";
 
   return headerTemplate
     .replace("{{VERSION}}", version)
     .replace("{{TIMESTAMP}}", String(timestamp))
     .replace(
       "{{RELEASE_NOTES}}",
-      `// # v${version} 更新日志\n//\n${releaseNotes}`,
+      releaseNotes ? `// # v${version} 更新日志\n//\n${releaseNotes}` : "",
     );
 }
 
